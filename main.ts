@@ -1,43 +1,37 @@
-// Boost make.fun on X
-// Reads POSTS.json and validates the handed-in X post URLs:
-// 1 to 4 unique posts, all from the same account.
-// Copies POSTS.json to the output directory. Node 22+, no dependencies.
-import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+// Boost make.fun's newest posts on X — entry program.
+// Node 22, standard library only, no network. The entry is the four
+// posts listed in POSTS.json, each quoting a different @makefunai
+// post. This program validates the list and copies POSTS.json to the
+// output directory, then exits 0.
 
-const BOT_DIR = process.env.MAKEFUN_BOT_DIR ?? "/bot";
-const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-const { posts } = JSON.parse(
-  readFileSync(join(BOT_DIR, "POSTS.json"), "utf8"),
-) as { posts: unknown };
+const BOT_DIR = process.env.MAKEFUN_BOT_DIR ?? '/bot';
+const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-if (!Array.isArray(posts) || posts.length < 1 || posts.length > 4) {
-  throw new Error("POSTS.json must list between 1 and 4 posts");
+const raw = readFileSync(join(BOT_DIR, 'POSTS.json'), 'utf8');
+const data = JSON.parse(raw);
+if (!Array.isArray(data.posts) || data.posts.length < 1 || data.posts.length > 4) {
+  console.error('POSTS.json must list 1 to 4 posts');
+  process.exit(1);
 }
-
-const pattern = /^https:\/\/x\.com\/([A-Za-z0-9_]{1,15})\/status\/(\d+)$/;
-const seen = new Set<string>();
-const handles = new Set<string>();
-for (const post of posts) {
-  if (typeof post !== "string") {
-    throw new Error(`Invalid X post URL: ${String(post)}`);
+for (const url of data.posts) {
+  if (!/^https:\/\/(x|twitter)\.com\/[^/]+\/status\/\d+$/.test(url)) {
+    console.error(`bad post url: ${url}`);
+    process.exit(1);
   }
-  const match = pattern.exec(post);
-  if (!match) {
-    throw new Error(`Invalid X post URL: ${post}`);
-  }
-  if (seen.has(post)) {
-    throw new Error(`Duplicate post URL: ${post}`);
-  }
-  seen.add(post);
-  handles.add(match[1].toLowerCase());
 }
+if (new Set(data.posts).size !== data.posts.length) {
+  console.error('duplicate post urls');
+  process.exit(1);
+}
+const handles = new Set(data.posts.map((url) => url.split('/')[3].toLowerCase()));
 if (handles.size !== 1) {
-  throw new Error("All posts must be from the same account");
+  console.error('all posts must come from one X account');
+  process.exit(1);
 }
 
 mkdirSync(OUTPUT_DIR, { recursive: true });
-copyFileSync(join(BOT_DIR, "POSTS.json"), join(OUTPUT_DIR, "POSTS.json"));
-console.log(`handed in ${posts.length} posts`);
-
+copyFileSync(join(BOT_DIR, 'POSTS.json'), join(OUTPUT_DIR, 'POSTS.json'));
+console.log(`handed in ${data.posts.length} posts for make.fun boost bounty`);
